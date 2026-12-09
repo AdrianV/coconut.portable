@@ -1,0 +1,14 @@
+{
+  "name": "coconut.portable",
+  "version": "0.1.0",
+  "description": "Thin compile-time-selected Coconut VDOM interface for Helder/native and browser backends",
+  "classPath": "src",
+  "dependencies": {
+    "coconut.ui": "",
+    "coconut.diffing": "",
+    "coconut.vdom": "",
+    "tink_hxx": "",
+    "tink_domspec": ""
+  },
+  "tags": ["coconut", "vdom", "portable", "ui"]
+}
