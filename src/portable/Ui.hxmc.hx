@@ -9,5 +9,5 @@ class Ui {
 		return coconut.helder.ui.Html.text(value);
 
 	public static function element<T>(tag:String, attributes:Dynamic, children:Array<RenderResult>, ?key:Key, ?ref:coconut.ui.Ref<T>):RenderResult
-		return coconut.helder.ui.Html.nodeType(tag).vnode(attributes, key, cast ref, children);
+		return coconut.helder.ui.HtmlRuntime.nodeType(tag).vnode(attributes, key, cast ref, children);
 }
