@@ -1,6 +1,7 @@
 package portable;
 
 import js.Browser;
+import js.html.Document;
 import js.html.Element;
 
 /**
@@ -8,6 +9,14 @@ import js.html.Element;
  rectangles, viewport size and focusable-element order.
 **/
 class Platform {
+	private static var backHandlers:Array<Void->Bool> = [];
+	private static var backListening = false;
+	private static var backPushed = false;
+	private static var backConsumed = false;
+	private static var scrollLocks = 0;
+	private static var savedOverflow:Null<String> = null;
+	private static var scrollDocument:Null<Document> = null;
+
 	public static function viewport(el:Element):{width:Float, height:Float} {
 		var win = el.ownerDocument?.defaultView ?? Browser.window;
 		return {width: win.innerWidth, height: win.innerHeight};
@@ -67,4 +76,155 @@ class Platform {
 
 	public static function scrollIntoView(el:Element, ?center:Bool):Void
 		untyped el.scrollIntoView({"block": center == true ? "center" : "nearest", "inline": "nearest"});
+
+	public static function darkScheme(el:Element):Bool {
+		var win = el.ownerDocument?.defaultView ?? Browser.window;
+		return win.matchMedia != null && win.matchMedia("(prefers-color-scheme: dark)").matches;
+	}
+
+	public static function reducedMotion(el:Element):Bool {
+		var win = el.ownerDocument?.defaultView ?? Browser.window;
+		return win.matchMedia != null && win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+	}
+
+	public static function clipboardWrite(el:Element, text:String):Void {
+		var win = el.ownerDocument?.defaultView ?? Browser.window;
+		var nav:Dynamic = win.navigator;
+		if (nav != null && nav.clipboard != null && nav.clipboard.writeText != null)
+			untyped nav.clipboard.writeText(text);
+		else
+			writeClipboardFallback(win.document, text);
+	}
+
+	public static function clipboardRead(el:Element, callback:Null<String>->Void):Void {
+		var win = el.ownerDocument?.defaultView ?? Browser.window;
+		var nav:Dynamic = win.navigator;
+		if (nav != null && nav.clipboard != null && nav.clipboard.readText != null) {
+			untyped nav.clipboard.readText().then(function(text) {
+				callback(text == null ? null : Std.string(text));
+			}, function(_) {
+				callback(null);
+			});
+		} else callback(null);
+	}
+
+	static function writeClipboardFallback(doc:Document, text:String):Void {
+		var area:js.html.TextAreaElement = cast doc.createElement("textarea");
+		area.value = text;
+		area.setAttribute("readonly", "");
+		untyped area.style.position = "fixed";
+		untyped area.style.opacity = "0";
+		doc.body.appendChild(area);
+		area.select();
+		try untyped doc.execCommand("copy") catch (_:Dynamic) {}
+		doc.body.removeChild(area);
+	}
+
+	public static function onResize(el:Element, callback:Void->Void):Void->Void {
+		var win = el.ownerDocument?.defaultView ?? Browser.window;
+		var handler:js.html.Event->Void = function(_) callback();
+		win.addEventListener("resize", handler);
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			win.removeEventListener("resize", handler);
+		};
+	}
+
+	public static function lockScroll(el:Element, locked:Bool):Void {
+		var doc = el.ownerDocument ?? Browser.document;
+		if (doc == null || doc.body == null) return;
+		if (locked) {
+			if (scrollLocks == 0) {
+				scrollDocument = doc;
+				savedOverflow = doc.body.style.overflow;
+				doc.body.style.overflow = "hidden";
+			}
+			scrollLocks++;
+		} else if (scrollLocks > 0) {
+			scrollLocks--;
+			if (scrollLocks == 0 && scrollDocument != null && scrollDocument.body != null) {
+				scrollDocument.body.style.overflow = savedOverflow == null ? "" : savedOverflow;
+				savedOverflow = null;
+				scrollDocument = null;
+			}
+		}
+	}
+
+	static function backEvent(_:js.html.Event):Void {
+		if (backHandlers.length == 0) return;
+		backConsumed = true;
+		var handled = false;
+		var i = backHandlers.length - 1;
+		while (i >= 0) {
+			var handler = backHandlers[i];
+			if (handler()) {
+				handled = true;
+				break;
+			}
+			i--;
+		}
+		if (handled) {
+			if (backHandlers.length > 0) {
+				Browser.window.history.pushState({nextuiBack: true}, "");
+				backPushed = true;
+				backConsumed = false;
+			} else {
+				backPushed = false;
+			}
+		} else {
+			backPushed = false;
+		}
+	}
+
+	/**
+	 Registers a LIFO back handler backed by browser history/popstate. The
+	 handler returns true when it consumed the back action; while at least
+	 one handler is registered the page keeps one history entry of its own.
+	**/
+	public static function onBack(handler:Void->Bool):Void->Void {
+		backHandlers.push(handler);
+		if (!backListening) {
+			backListening = true;
+			Browser.window.addEventListener("popstate", backEvent);
+			if (!backPushed) {
+				Browser.window.history.pushState({nextuiBack: true}, "");
+				backPushed = true;
+				backConsumed = false;
+			}
+		}
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			backHandlers.remove(handler);
+			if (backHandlers.length == 0) {
+				backListening = false;
+				Browser.window.removeEventListener("popstate", backEvent);
+				if (backPushed && !backConsumed) {
+					backPushed = false;
+					Browser.window.history.back();
+				} else {
+					backPushed = false;
+				}
+				backConsumed = false;
+			}
+		};
+	}
+
+	/** Focus enter/leave within a subtree (focusin/focusout). */
+	public static function onFocusWithin(el:Element, onEnter:Void->Void, onLeave:Void->Void):Void->Void {
+		var onIn:js.html.Event->Void = function(_) onEnter();
+		var onOut:js.html.Event->Void = function(_) onLeave();
+		el.addEventListener("focusin", onIn);
+		el.addEventListener("focusout", onOut);
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			el.removeEventListener("focusin", onIn);
+			el.removeEventListener("focusout", onOut);
+		};
+	}
 }
