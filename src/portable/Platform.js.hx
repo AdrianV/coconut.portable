@@ -4,6 +4,12 @@ import js.Browser;
 import js.html.Document;
 import js.html.Element;
 
+typedef FileInfo = {
+	var name:String;
+	var size:Int;
+	var mimeType:String;
+}
+
 /**
  Portable DOM capabilities the kit needs beyond markup: focus, measured
  rectangles, viewport size and focusable-element order.
@@ -72,6 +78,28 @@ class Platform {
 		}
 		if (!byTag && tab == null) return false;
 		return el.getClientRects().length > 0;
+	}
+
+	/** Looks up an element by id in the element's document. */
+	public static function byId(el:Element, id:String):Null<Element> {
+		var doc = el.ownerDocument;
+		if (doc == null || id == null) return null;
+		return doc.getElementById(id);
+	}
+
+	/** Files currently selected in a file input (empty where the host has no picker). */
+	public static function inputFiles(el:Element):Array<FileInfo> {
+		var out:Array<FileInfo> = [];
+		var input:Dynamic = el;
+		var files:Dynamic = input.files;
+		if (files == null) return out;
+		for (i in 0...files.length) {
+			var file:Dynamic = files[i];
+			if (file == null) file = files.item(i);
+			if (file == null) continue;
+			out.push({name: file.name, size: file.size, mimeType: file.type});
+		}
+		return out;
 	}
 
 	public static function scrollIntoView(el:Element, ?center:Bool):Void

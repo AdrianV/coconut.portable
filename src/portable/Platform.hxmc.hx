@@ -6,6 +6,12 @@ import helder.engine.dom.Element;
 import helder.engine.dom.Event;
 import helder.engine.dom.Node;
 
+typedef FileInfo = {
+	var name:String;
+	var size:Int;
+	var mimeType:String;
+}
+
 /**
  Portable DOM capabilities the kit needs beyond markup: focus, measured
  rectangles, viewport size and focusable-element order.
@@ -73,6 +79,19 @@ class Platform {
 			}
 		}
 		visit(root);
+		return out;
+	}
+
+	/** Looks up an element by id in the element's document. */
+	public static function byId(el:Element, id:String):Null<Element> {
+		var doc = el.ownerDocument;
+		if (doc == null || id == null) return null;
+		return doc.getElementById(id);
+	}
+
+	/** Files currently selected in a file input (empty where the host has no picker). */
+	public static function inputFiles(el:Element):Array<FileInfo> {
+		var out:Array<FileInfo> = [];
 		return out;
 	}
 
