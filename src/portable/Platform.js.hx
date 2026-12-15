@@ -299,6 +299,11 @@ class Platform {
 	public static function setScrollLeft(el:Element, left:Float):Void
 		el.scrollLeft = Std.int(left);
 
+	/** Turns off native browser scroll anchoring for a virtualized scroller (no-op where unsupported). */
+	public static function disableScrollAnchoring(el:Element):Void {
+		try untyped el.style.overflowAnchor = "none" catch (_:Dynamic) {}
+	}
+
 	/** Subscribes to element scroll events. */
 	public static function onScroll(el:Element, callback:Void->Void):Void->Void {
 		var handler:js.html.Event->Void = function(_) callback();

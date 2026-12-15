@@ -330,6 +330,9 @@ class Platform {
 		doc.host.scrollTo(el, left, scrollTop(el), false);
 	}
 
+	/** Native Helder scroll containers do not do browser scroll anchoring; kept for interface parity. */
+	public static function disableScrollAnchoring(el:Element):Void {}
+
 	/** Subscribes to element scroll events. */
 	public static function onScroll(el:Element, callback:Void->Void):Void->Void {
 		var handler:Event->Void = function(_) callback();
