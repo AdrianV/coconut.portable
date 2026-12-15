@@ -1,5 +1,7 @@
 package portable;
 
+import helder.app.os.App;
+import helder.app.os.FileDialog;
 import helder.engine.dom.Document;
 import helder.engine.dom.DocumentHost;
 import helder.engine.dom.Element;
@@ -10,6 +12,7 @@ typedef FileInfo = {
 	var name:String;
 	var size:Int;
 	var mimeType:String;
+	var ?path:String;
 }
 
 /**
@@ -88,6 +91,52 @@ class Platform {
 		if (doc == null || id == null) return null;
 		return doc.getElementById(id);
 	}
+
+	/** Test hook for headless runs: replaces the system dialog with a fixed path. */
+	@:noCompletion public static var testFilePick:Null<Void->Null<String>> = null;
+
+	static function mimeFor(path:String):String {
+		var lower = path.toLowerCase();
+		var ext = lower.substring(lower.lastIndexOf(".") + 1);
+		return switch ext {
+			case "pdf": "application/pdf";
+			case "png": "image/png";
+			case "jpg" | "jpeg": "image/jpeg";
+			case "gif": "image/gif";
+			case "webp": "image/webp";
+			case "txt": "text/plain";
+			case "csv": "text/csv";
+			case "json": "application/json";
+			case _: "application/octet-stream";
+		}
+	}
+
+	static function filtersFor(accept:String):Array<{name:String, extensions:Array<String>}> {
+		if (accept == null) return [];
+		var extensions:Array<String> = [];
+		for (raw in accept.split(",")) {
+			var part = StringTools.trim(raw);
+			if (part.length == 0) continue;
+			if (StringTools.startsWith(part, ".")) extensions.push(part.substring(1))
+			else if (part == "image/*") extensions = extensions.concat(["png", "jpg", "jpeg", "gif", "webp"])
+			else if (part == "text/*") extensions = extensions.concat(["txt", "csv", "json"]);
+		}
+		return extensions.length == 0 ? [] : [{name: "Supported files", extensions: extensions}];
+	}
+
+	/** Opens the native system file dialog (Linux: xdg-desktop-portal; Windows: IFileOpenDialog; macOS: NSOpenPanel). */
+	public static function pickFiles(input:Element, title:String, accept:String, multiple:Bool, callback:Array<FileInfo>->Void):Void {
+		var path:String = testFilePick != null ? testFilePick() : (App.windows.length == 0 ? null : FileDialog.pick(App.windows[0], title == null || title == "" ? "Choose file" : title, filtersFor(accept)));
+		if (path == null) return;
+		var name = haxe.io.Path.withoutDirectory(path);
+		var size = 0;
+		try size = sys.FileSystem.stat(path).size catch (_:Dynamic) {}
+		callback([{name: name, size: size, mimeType: mimeFor(path), path: path}]);
+	}
+
+	/** Native apps use the system dialog; headless harnesses fall back to the input element. */
+	public static function hasSystemFileDialog():Bool
+		return App.windows.length > 0;
 
 	/** Files currently selected in a file input (empty where the host has no picker). */
 	public static function inputFiles(el:Element):Array<FileInfo> {
@@ -232,5 +281,86 @@ class Platform {
 			el.removeEventListener("focusin", onIn);
 			el.removeEventListener("focusout", onOut);
 		};
+	}
+
+	/** Calls back when a click lands outside the given elements (including the elements' subtrees). */
+	public static function onOutsideClick(el:Element, inside:Array<Element>, callback:Void->Void):Void->Void {
+		var doc = el.ownerDocument;
+		if (doc == null) return () -> {};
+		var handler:Event->Void = function(event) {
+			var node:Node = cast event.target;
+			for (target in inside) {
+				if (target != null && (target == node || target.contains(node))) return;
+			}
+			callback();
+		};
+		doc.addEventListener("click", handler, {capture: true});
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			doc.removeEventListener("click", handler, {capture: true});
+		};
+	}
+
+	/** Element scroll offset (top and left); 0 when the host has no scroll state for it. */
+	public static function scrollTop(el:Element):Float {
+		var doc = el.ownerDocument;
+		if (doc == null || doc.host == null) return 0;
+		var area = doc.host.scrollArea(el);
+		return area == null ? 0 : area[5];
+	}
+
+	public static function scrollLeft(el:Element):Float {
+		var doc = el.ownerDocument;
+		if (doc == null || doc.host == null) return 0;
+		var area = doc.host.scrollArea(el);
+		return area == null ? 0 : area[4];
+	}
+
+	public static function setScrollTop(el:Element, top:Float):Void {
+		var doc = el.ownerDocument;
+		if (doc == null || doc.host == null) return;
+		doc.host.scrollTo(el, scrollLeft(el), top, false);
+	}
+
+	public static function setScrollLeft(el:Element, left:Float):Void {
+		var doc = el.ownerDocument;
+		if (doc == null || doc.host == null) return;
+		doc.host.scrollTo(el, left, scrollTop(el), false);
+	}
+
+	/** Subscribes to element scroll events. */
+	public static function onScroll(el:Element, callback:Void->Void):Void->Void {
+		var handler:Event->Void = function(_) callback();
+		el.addEventListener("scroll", handler);
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			el.removeEventListener("scroll", handler);
+		};
+	}
+
+	/** Document-level pointer drag started by a mousedown on `el`: move/end callbacks get client coordinates. */
+	public static function startPointerDrag(el:Element, onMove:(Float, Float)->Void, onEnd:(Float, Float)->Void):Void {
+		var doc = el.ownerDocument;
+		if (doc == null) return;
+		var removed = false;
+		var moveHandler:Event->Void = function(event) {
+			var e:helder.engine.dom.MouseEvent = cast event;
+			onMove(e.clientX, e.clientY);
+		};
+		var upHandler:Event->Void = null;
+		upHandler = function(event) {
+			if (removed) return;
+			removed = true;
+			doc.removeEventListener("mousemove", moveHandler, {capture: true});
+			doc.removeEventListener("mouseup", upHandler, {capture: true});
+			var e:helder.engine.dom.MouseEvent = cast event;
+			onEnd(e.clientX, e.clientY);
+		};
+		doc.addEventListener("mousemove", moveHandler, {capture: true});
+		doc.addEventListener("mouseup", upHandler, {capture: true});
 	}
 }

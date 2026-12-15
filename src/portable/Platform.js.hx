@@ -8,6 +8,7 @@ typedef FileInfo = {
 	var name:String;
 	var size:Int;
 	var mimeType:String;
+	var ?path:String;
 }
 
 /**
@@ -79,6 +80,15 @@ class Platform {
 		if (!byTag && tab == null) return false;
 		return el.getClientRects().length > 0;
 	}
+
+	/** Opens the platform file picker for `input` (the browser's own file input dialog). */
+	public static function pickFiles(input:Element, title:String, accept:String, multiple:Bool, callback:Array<FileInfo>->Void):Void {
+		untyped input.click();
+	}
+
+	/** Whether the platform has a system file-dialog capability distinct from the HTML input. */
+	public static function hasSystemFileDialog():Bool
+		return false;
 
 	/** Looks up an element by id in the element's document. */
 	public static function byId(el:Element, id:String):Null<Element> {
@@ -254,5 +264,72 @@ class Platform {
 			el.removeEventListener("focusin", onIn);
 			el.removeEventListener("focusout", onOut);
 		};
+	}
+
+	/** Calls back when a click lands outside the given elements (including the elements' subtrees). */
+	public static function onOutsideClick(el:Element, inside:Array<Element>, callback:Void->Void):Void->Void {
+		var doc = el.ownerDocument;
+		if (doc == null) return () -> {};
+		var handler:js.html.Event->Void = function(event) {
+			var node:js.html.Node = cast event.target;
+			for (target in inside) {
+				if (target != null && (target == node || target.contains(node))) return;
+			}
+			callback();
+		};
+		doc.addEventListener("click", handler, true);
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			doc.removeEventListener("click", handler, true);
+		};
+	}
+
+	/** Element scroll offset (top and left). */
+	public static function scrollTop(el:Element):Float
+		return el.scrollTop;
+
+	public static function scrollLeft(el:Element):Float
+		return el.scrollLeft;
+
+	public static function setScrollTop(el:Element, top:Float):Void
+		el.scrollTop = Std.int(top);
+
+	public static function setScrollLeft(el:Element, left:Float):Void
+		el.scrollLeft = Std.int(left);
+
+	/** Subscribes to element scroll events. */
+	public static function onScroll(el:Element, callback:Void->Void):Void->Void {
+		var handler:js.html.Event->Void = function(_) callback();
+		el.addEventListener("scroll", handler);
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			el.removeEventListener("scroll", handler);
+		};
+	}
+
+	/** Document-level pointer drag started by a mousedown on `el`: move/end callbacks get client coordinates. */
+	public static function startPointerDrag(el:Element, onMove:(Float, Float)->Void, onEnd:(Float, Float)->Void):Void {
+		var doc = el.ownerDocument ?? Browser.document;
+		if (doc == null) return;
+		var removed = false;
+		var moveHandler:js.html.Event->Void = function(event) {
+			var e:js.html.MouseEvent = cast event;
+			onMove(e.clientX, e.clientY);
+		};
+		var upHandler:js.html.Event->Void = null;
+		upHandler = function(event) {
+			if (removed) return;
+			removed = true;
+			doc.removeEventListener("mousemove", moveHandler, true);
+			doc.removeEventListener("mouseup", upHandler, true);
+			var e:js.html.MouseEvent = cast event;
+			onEnd(e.clientX, e.clientY);
+		};
+		doc.addEventListener("mousemove", moveHandler, true);
+		doc.addEventListener("mouseup", upHandler, true);
 	}
 }

@@ -41,7 +41,9 @@ configs and the two test drivers (`tests/kit/native/src/Main.hx` uses `helder.*`
 ## Owns
 
 - The shared programmatic VNode construction API.
-- Portable DOM type aliases.
+- Portable DOM type aliases and capabilities: geometry/focus, scroll offsets and scroll events,
+  outside-click subscription, pointer-drag tracking, clipboard/scroll lock/back, and file picking
+  (browser input dialog; native `helder.app.os.FileDialog`).
 - Compile-time HXX forwarding.
 - The small local Coconut VDOM patches needed by the cross-backend fixture.
 
