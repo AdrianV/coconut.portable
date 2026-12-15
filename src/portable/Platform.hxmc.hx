@@ -330,6 +330,27 @@ class Platform {
 		doc.host.scrollTo(el, left, scrollTop(el), false);
 	}
 
+	/** Client (padding-box) size of an element, excluding borders; the host's scroll area when available. */
+	public static function clientWidth(el:Element):Float {
+		var doc = el.ownerDocument;
+		if (doc != null && doc.host != null) {
+			var area = doc.host.scrollArea(el);
+			if (area != null && area[0] > 0) return area[0];
+		}
+		var r = rect(el);
+		return r == null ? 0 : r.width;
+	}
+
+	public static function clientHeight(el:Element):Float {
+		var doc = el.ownerDocument;
+		if (doc != null && doc.host != null) {
+			var area = doc.host.scrollArea(el);
+			if (area != null && area[1] > 0) return area[1];
+		}
+		var r = rect(el);
+		return r == null ? 0 : r.height;
+	}
+
 	/** Native Helder scroll containers do not do browser scroll anchoring; kept for interface parity. */
 	public static function disableScrollAnchoring(el:Element):Void {}
 

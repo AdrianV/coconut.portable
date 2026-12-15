@@ -299,6 +299,13 @@ class Platform {
 	public static function setScrollLeft(el:Element, left:Float):Void
 		el.scrollLeft = Std.int(left);
 
+	/** Client (padding-box) size of an element, excluding scrollbars and borders. */
+	public static function clientWidth(el:Element):Float
+		return el.clientWidth;
+
+	public static function clientHeight(el:Element):Float
+		return el.clientHeight;
+
 	/** Turns off native browser scroll anchoring for a virtualized scroller (no-op where unsupported). */
 	public static function disableScrollAnchoring(el:Element):Void {
 		try untyped el.style.overflowAnchor = "none" catch (_:Dynamic) {}
