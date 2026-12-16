@@ -7,3 +7,4 @@ typedef TextAreaElement = helder.engine.dom.HTMLTextAreaElement;
 typedef Event = helder.engine.dom.Event;
 typedef KeyboardEvent = helder.engine.dom.KeyboardEvent;
 typedef MouseEvent = helder.engine.dom.MouseEvent;
+typedef WheelEvent = helder.engine.dom.WheelEvent;
