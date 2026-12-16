@@ -170,6 +170,42 @@ class Platform {
 		};
 	}
 
+	/**
+	 Subscribes to size changes of one element (ResizeObserver, plus window
+	 resize as a synchronous fallback). The callback fires only when the
+	 element's measured width or height actually changed.
+	**/
+	public static function observeSize(el:Element, callback:Void->Void):Void->Void {
+		function sizeNow():{width:Float, height:Float} {
+			var r = rect(el);
+			return r == null ? {width: 0.0, height: 0.0} : {width: r.width, height: r.height};
+		}
+		var current = sizeNow();
+		function check() {
+			var next = sizeNow();
+			if (Math.abs(next.width - current.width) > 0.01 || Math.abs(next.height - current.height) > 0.01) {
+				current = next;
+				callback();
+			}
+		}
+		var win = el.ownerDocument?.defaultView ?? Browser.window;
+		var resizeHandler:js.html.Event->Void = function(_) check();
+		win.addEventListener("resize", resizeHandler);
+		var observer:Dynamic = null;
+		var ResizeObserverClass:Dynamic = js.Syntax.code("window.ResizeObserver");
+		if (ResizeObserverClass != null) {
+			observer = js.Syntax.code("new window.ResizeObserver({0})", function(_) check());
+			js.Syntax.code("{0}.observe({1})", observer, el);
+		}
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			win.removeEventListener("resize", resizeHandler);
+			if (observer != null) js.Syntax.code("{0}.disconnect()", observer);
+		};
+	}
+
 	public static function lockScroll(el:Element, locked:Bool):Void {
 		var doc = el.ownerDocument ?? Browser.document;
 		if (doc == null || doc.body == null) return;

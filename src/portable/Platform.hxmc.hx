@@ -25,6 +25,7 @@ typedef FileInfo = {
 **/
 class Platform {
 	private static var resizeWatchers:Array<{host:DocumentHost, callback:Void->Void}> = [];
+	private static var sizeWatchers:Array<{host:DocumentHost, el:Element, width:Float, height:Float, callback:Void->Void}> = [];
 	private static var resizeHooks:Array<{host:DocumentHost, previous:Null<Void->Void>, handler:Void->Void}> = [];
 	private static var backHandlers:Array<Void->Bool> = [];
 	private static var previousBack:Null<Void->Bool> = null;
@@ -170,23 +171,61 @@ class Platform {
 		if (doc != null && doc.host != null) doc.host.readText(callback) else callback(null);
 	}
 
+	static function ensureHostHook(host:DocumentHost):Void {
+		for (hook in resizeHooks) if (hook.host == host) return;
+		var previous = host.laidOut;
+		var entry:{host:DocumentHost, previous:Null<Void->Void>, handler:Void->Void} = {host: host, previous: previous, handler: null};
+		entry.handler = () -> {
+			if (previous != null) previous();
+			for (watcher in resizeWatchers.copy()) if (watcher.host == host) watcher.callback();
+			for (watcher in sizeWatchers.copy()) if (watcher.host == host) checkSizeWatcher(watcher);
+		};
+		host.laidOut = entry.handler;
+		resizeHooks.push(entry);
+	}
+
+	static function releaseHostHook(host:DocumentHost):Void {
+		for (w in resizeWatchers) if (w.host == host) return;
+		for (w in sizeWatchers) if (w.host == host) return;
+		for (i in 0...resizeHooks.length) {
+			var hook = resizeHooks[i];
+			if (hook.host == host) {
+				if (host.laidOut == hook.handler) host.laidOut = hook.previous;
+				resizeHooks.splice(i, 1);
+				break;
+			}
+		}
+	}
+
+	static function elementSize(host:DocumentHost, el:Element):{width:Float, height:Float} {
+		var boxes = host.rects(el);
+		if (boxes == null || boxes.length == 0) return {width: 0.0, height: 0.0};
+		var x0 = boxes[0][0], y0 = boxes[0][1], x1 = x0 + boxes[0][2], y1 = y0 + boxes[0][3];
+		for (i in 1...boxes.length) {
+			var b = boxes[i];
+			x0 = Math.min(x0, b[0]);
+			y0 = Math.min(y0, b[1]);
+			x1 = Math.max(x1, b[0] + b[2]);
+			y1 = Math.max(y1, b[1] + b[3]);
+		}
+		return {width: x1 - x0, height: y1 - y0};
+	}
+
+	static function checkSizeWatcher(watcher:{host:DocumentHost, el:Element, width:Float, height:Float, callback:Void->Void}):Void {
+		var size = elementSize(watcher.host, watcher.el);
+		if (Math.abs(size.width - watcher.width) > 0.01 || Math.abs(size.height - watcher.height) > 0.01) {
+			watcher.width = size.width;
+			watcher.height = size.height;
+			watcher.callback();
+		}
+	}
+
 	/** Subscribes to document layout changes while the host exists. */
 	public static function onResize(el:Element, callback:Void->Void):Void->Void {
 		var doc = el.ownerDocument;
 		if (doc == null || doc.host == null) return () -> {};
 		var host = doc.host;
-		var existing = null;
-		for (hook in resizeHooks) if (hook.host == host) { existing = hook; break; }
-		if (existing == null) {
-			var previous = host.laidOut;
-			var entry:{host:DocumentHost, previous:Null<Void->Void>, handler:Void->Void} = {host: host, previous: previous, handler: null};
-			entry.handler = () -> {
-				if (previous != null) previous();
-				for (watcher in resizeWatchers.copy()) if (watcher.host == host) watcher.callback();
-			};
-			host.laidOut = entry.handler;
-			resizeHooks.push(entry);
-		}
+		ensureHostHook(host);
 		var watcher = {host: host, callback: callback};
 		resizeWatchers.push(watcher);
 		var removed = false;
@@ -194,18 +233,30 @@ class Platform {
 			if (removed) return;
 			removed = true;
 			resizeWatchers.remove(watcher);
-			var still = false;
-			for (w in resizeWatchers) if (w.host == host) still = true;
-			if (!still) {
-				for (i in 0...resizeHooks.length) {
-					var hook = resizeHooks[i];
-					if (hook.host == host) {
-						if (host.laidOut == hook.handler) host.laidOut = hook.previous;
-						resizeHooks.splice(i, 1);
-						break;
-					}
-				}
-			}
+			releaseHostHook(host);
+		};
+	}
+
+	/**
+	 Subscribes to size changes of one element. Native has no per-element
+	 ResizeObserver: the host's post-layout notification is shared with
+	 onResize and each watcher compares the element's measured size, firing
+	 only when it actually changed.
+	**/
+	public static function observeSize(el:Element, callback:Void->Void):Void->Void {
+		var doc = el.ownerDocument;
+		if (doc == null || doc.host == null) return () -> {};
+		var host = doc.host;
+		ensureHostHook(host);
+		var size = elementSize(host, el);
+		var watcher = {host: host, el: el, width: size.width, height: size.height, callback: callback};
+		sizeWatchers.push(watcher);
+		var removed = false;
+		return () -> {
+			if (removed) return;
+			removed = true;
+			sizeWatchers.remove(watcher);
+			releaseHostHook(host);
 		};
 	}
 
