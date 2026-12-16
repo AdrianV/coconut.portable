@@ -381,6 +381,22 @@ class Platform {
 		doc.host.scrollTo(el, left, scrollTop(el), false);
 	}
 
+	/**
+	 Nearest ancestor that scrolls vertically (a scroll container in the host's
+	 layout), or null when the document/page is the scroll container.
+	**/
+	public static function scrollParent(el:Element):Null<Element> {
+		var doc = el.ownerDocument;
+		if (doc == null || doc.host == null) return null;
+		var node = el.parentElement;
+		while (node != null) {
+			var area = doc.host.scrollArea(node);
+			if (area != null && area.length > 6 && area[6] == 1) return node;
+			node = node.parentElement;
+		}
+		return null;
+	}
+
 	/** Client (padding-box) size of an element, excluding borders; the host's scroll area when available. */
 	public static function clientWidth(el:Element):Float {
 		var doc = el.ownerDocument;

@@ -335,6 +335,24 @@ class Platform {
 	public static function setScrollLeft(el:Element, left:Float):Void
 		el.scrollLeft = Std.int(left);
 
+	/**
+	 Nearest ancestor that scrolls vertically (overflow-y auto/scroll/overlay), or
+	 null when the page/viewport is the scroll container.
+	**/
+	public static function scrollParent(el:Element):Null<Element> {
+		var doc = el.ownerDocument;
+		if (doc == null) return null;
+		var node = el.parentElement;
+		while (node != null && node != doc.body && node != doc.documentElement) {
+			var view = doc.defaultView;
+			var style = view == null ? null : view.getComputedStyle(node);
+			var oy = style == null ? null : style.overflowY;
+			if (oy == "auto" || oy == "scroll" || oy == "overlay") return node;
+			node = node.parentElement;
+		}
+		return null;
+	}
+
 	/** Client (padding-box) size of an element, excluding scrollbars and borders. */
 	public static function clientWidth(el:Element):Float
 		return el.clientWidth;
