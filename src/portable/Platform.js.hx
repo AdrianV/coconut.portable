@@ -43,6 +43,13 @@ class Platform {
 	public static function focus(el:Element):Void
 		el.focus();
 
+	/** Set a checkbox's indeterminate/mixed visual state. */
+	public static function setIndeterminate(el:Element, value:Bool):Void {
+		if (el == null) return;
+		var input:js.html.InputElement = cast el;
+		input.indeterminate = value;
+	}
+
 	public static function blur(el:Element):Void
 		el.blur();
 
