@@ -155,6 +155,10 @@ class Platform {
 	public static function scrollIntoView(el:Element, ?center:Bool):Void
 		el.scrollIntoView(center == true ? {"block": "center", "inline": "nearest"} : {"block": "nearest", "inline": "nearest"});
 
+	/** Native Helder table cells do not stick; virtual grids pin headers with scroll transforms. */
+	public static function supportsStickyTableHeaders():Bool
+		return false;
+
 	public static function darkScheme(el:Element):Bool {
 		var doc = el.ownerDocument;
 		if (doc == null || doc.host == null) return false;
@@ -420,6 +424,17 @@ class Platform {
 		if (doc != null && doc.host != null) {
 			var area = doc.host.scrollArea(el);
 			if (area != null && area[1] > 0) return area[1];
+		}
+		var r = rect(el);
+		return r == null ? 0 : r.height;
+	}
+
+	/** Content height of a scrollable element, including the overflow outside its client box. */
+	public static function scrollHeight(el:Element):Float {
+		var doc = el.ownerDocument;
+		if (doc != null && doc.host != null) {
+			var area = doc.host.scrollArea(el);
+			if (area != null && area.length > 3 && area[3] > 0) return area[3];
 		}
 		var r = rect(el);
 		return r == null ? 0 : r.height;

@@ -122,6 +122,10 @@ class Platform {
 	public static function scrollIntoView(el:Element, ?center:Bool):Void
 		untyped el.scrollIntoView({"block": center == true ? "center" : "nearest", "inline": "nearest"});
 
+	/** Browsers support `position: sticky` on table header cells. */
+	public static function supportsStickyTableHeaders():Bool
+		return true;
+
 	public static function darkScheme(el:Element):Bool {
 		var win = el.ownerDocument?.defaultView ?? Browser.window;
 		return win.matchMedia != null && win.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -366,6 +370,10 @@ class Platform {
 
 	public static function clientHeight(el:Element):Float
 		return el.clientHeight;
+
+	/** Content height of a scrollable element, including the overflow outside its client box. */
+	public static function scrollHeight(el:Element):Float
+		return el.scrollHeight;
 
 	/** Turns off native browser scroll anchoring for a virtualized scroller (no-op where unsupported). */
 	public static function disableScrollAnchoring(el:Element):Void {
